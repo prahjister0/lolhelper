@@ -52,6 +52,37 @@ body { background: var(--bg); overflow-x: hidden; }
 .header__time     { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 600; }
 .header__phase    { text-transform: uppercase; font-size: 10px; letter-spacing: 1px; font-weight: 700; }
 
+/* Volume slider */
+.vol-slider { display: flex; align-items: center; gap: 4px; cursor: pointer; }
+.vol-slider__icon { font-size: 13px; user-select: none; }
+.vol-slider__input {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 72px;
+  height: 3px;
+  border-radius: 2px;
+  background: var(--border);
+  outline: none;
+  cursor: pointer;
+}
+.vol-slider__input::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+}
+.vol-slider__input::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: none;
+  border-radius: 50%;
+  background: var(--accent);
+  cursor: pointer;
+}
+
 /* Status dots */
 .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .dot--green  { background: var(--green); box-shadow: 0 0 6px var(--green); }

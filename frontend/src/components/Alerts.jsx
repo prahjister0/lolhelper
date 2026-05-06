@@ -24,6 +24,12 @@ const API = 'http://localhost:8000';
 const _queue   = [];
 let _playing   = false;
 let _backendOk = true;    // flips false after first backend failure, resets on success
+let _volume    = parseFloat(localStorage.getItem('tts_volume') ?? '1');
+
+export function setTTSVolume(v) {
+  _volume = v;
+  localStorage.setItem('tts_volume', v);
+}
 
 async function _playNext() {
   if (_queue.length === 0) { _playing = false; return; }
@@ -38,7 +44,7 @@ async function _playNext() {
       const blob = await res.blob();
       const objUrl = URL.createObjectURL(blob);
       const audio  = new Audio(objUrl);
-      audio.volume = 1.0;
+      audio.volume = _volume;
       await new Promise((resolve) => {
         audio.onended = () => { URL.revokeObjectURL(objUrl); resolve(); };
         audio.onerror = () => { URL.revokeObjectURL(objUrl); resolve(); };
@@ -80,7 +86,7 @@ async function _playNext() {
 
   utt.rate   = 1.05;
   utt.pitch  = 1.0;
-  utt.volume = 1.0;
+  utt.volume = _volume;
 
   utt.onend   = _playNext;
   utt.onerror = _playNext;

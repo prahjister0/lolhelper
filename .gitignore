@@ -22,6 +22,9 @@ data/backups/
 # Copy .env.example → .env and adjust for your machine.
 .env
 
+# ── Local Python interpreter selection (set by setup-python.bat) ──────────────
+.python_path
+
 # ── Frontend build artifacts ──────────────────────────────────────────────────
 # Run `npm run build` inside /frontend after cloning.
 frontend/node_modules/

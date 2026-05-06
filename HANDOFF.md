@@ -183,6 +183,12 @@ On startup, `lifespan` runs three DB passes:
 
 ## Recent changes (what was fixed this session)
 
+6. **Volume slider** — compact range input in the header (all states: offline/waiting/in-game). Controls TTS alert volume for both the neural edge-tts path and the Web Speech API fallback. Value persists to `localStorage` under key `tts_volume`. Implementation: module-level `_volume` + exported `setTTSVolume(v)` in `Alerts.jsx`; slider state lives in `Header.jsx`.
+
+7. **`setup-python.bat`** — interactive Python picker. Scans common install locations (standard python.org installs 3.8–3.13, Miniforge3, Mambaforge, Miniconda3, Anaconda3, Scoop, Chocolatey) and presents a numbered menu. Saves the chosen interpreter path to `.python_path` (gitignored). `start.bat` reads this file on launch; falls back to plain `python` if absent.
+
+
+
 1. **`db.merge(session)` in `close_session`** — was the root cause of missing KDA/outcome after games. `_current_session` is a detached SQLAlchemy object when `on_game_end` runs; without merge, all `db.commit()` calls were no-ops. Startup orphan cleanup always worked because it queries fresh.
 
 2. **`poller.last_state = None` moved after end callbacks** — `_handle_no_game` was clearing `last_state` before firing `on_game_end`, so `close_session` always received `state=None`, skipping all outcome detection.
