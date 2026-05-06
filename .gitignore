@@ -1,0 +1,45 @@
+# ── Python ────────────────────────────────────────────────────────────────────
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# ── Database & user data ──────────────────────────────────────────────────────
+# The DB is created automatically on first run; backups are personal data.
+data/lol_advisor.db
+data/backups/
+*.db
+*.db-shm
+*.db-wal
+
+# ── Environment config ────────────────────────────────────────────────────────
+# Copy .env.example → .env and adjust for your machine.
+.env
+
+# ── Frontend build artifacts ──────────────────────────────────────────────────
+# Run `npm run build` inside /frontend after cloning.
+frontend/node_modules/
+frontend/dist/
+frontend/dist-ssr/
+frontend/*.local
+
+# ── Logs ──────────────────────────────────────────────────────────────────────
+*.log
+npm-debug.log*
+
+# ── OS / Editor ───────────────────────────────────────────────────────────────
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

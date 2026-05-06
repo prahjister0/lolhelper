@@ -1,0 +1,25 @@
+# Core API framework
+fastapi
+uvicorn[standard]
+websockets
+aiofiles
+
+# HTTP client (async, used for polling LoL Live API)
+httpx==0.27.0
+
+# Database ORM
+sqlalchemy==2.0.30
+
+# Scheduling (for nightly scraper)
+apscheduler==3.10.4
+
+# Web scraping
+beautifulsoup4==4.12.3
+playwright==1.44.0
+lxml==5.2.2
+
+# Data utilities
+python-dotenv==1.0.1
+
+# Neural text-to-speech (Microsoft Edge voices, free, no API key)
+edge-tts
