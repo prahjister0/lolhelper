@@ -273,7 +273,7 @@ class BuildAdvisor:
 
         # Adaptive adjustments
         item_advices, alerts = self._adapt_to_enemies(
-            item_advices, owned_ids, state, damage_type
+            item_advices, owned_ids, state, damage_type, skipped_ids
         )
 
         # Strip any counter-item that was injected but is permanently skipped
@@ -411,7 +411,9 @@ class BuildAdvisor:
         owned_ids: List[int],
         state: GameState,
         damage_type: str,
+        skipped_ids: set = None,
     ) -> tuple[List[ItemAdvice], List[Alert]]:
+        skipped_ids = skipped_ids or set()
         alerts: List[Alert] = []
         ap      = state.active_player
         enemies = state.enemy_players
@@ -440,7 +442,7 @@ class BuildAdvisor:
             ))
             inject_id   = 3091 if damage_type == "AD" else 3111
             inject_item = self._get_item(inject_id)
-            if inject_item and inject_id not in owned_ids:
+            if inject_item and inject_id not in owned_ids and inject_id not in skipped_ids:
                 gold = ap.current_gold
                 cost = inject_item.gold_total or 0
                 item_advices.insert(0, ItemAdvice(
@@ -529,10 +531,10 @@ class BuildAdvisor:
             player_position=role,
         )
 
-        # Inject the top counter hint into item advice (if not already in path)
+        # Inject the top counter hint into item advice (if not already in path or skipped)
         build_ids = {a.item_id for a in item_advices}
         for hint in hints[:1]:   # only inject the single highest-priority one
-            if hint.item_id in owned_ids or hint.item_id in build_ids:
+            if hint.item_id in owned_ids or hint.item_id in build_ids or hint.item_id in skipped_ids:
                 continue
             counter_item = self._get_item(hint.item_id)
             if not counter_item:
@@ -550,14 +552,13 @@ class BuildAdvisor:
                 priority="urgent",
             ))
 
-        # Surface top counter hints as alerts (max 2, avoid duplication with injected item)
-        shown_items = {a.item_id for a in item_advices}
+        # Surface top counter hints as alerts (max 2, skip skipped items)
         counter_alert_count = 0
         for hint in hints:
             if counter_alert_count >= 2:
                 break
-            item = self._get_item(hint.item_id)
-            item_name = item.name if item else f"item #{hint.item_id}"
+            if hint.item_id in skipped_ids:
+                continue
             alerts.append(Alert("warning" if hint.source == "kill_threat" else "info",
                                 f"Counter: {hint.reason}"))
             counter_alert_count += 1
