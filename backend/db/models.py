@@ -1,7 +1,7 @@
 """
 SQLAlchemy models for champions, items, builds, and patch tracking.
 """
-from sqlalchemy import Column, Integer, String, Float, Boolean, JSON, DateTime, ForeignKey, Text
+from sqlalchemy import Column, Integer, String, Float, Boolean, JSON, DateTime, ForeignKey, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 from backend.db.database import Base
@@ -174,3 +174,105 @@ class GameSnapshot(Base):
     raw_json = Column(JSON)
 
     session = relationship("GameSession", back_populates="snapshots")
+
+
+# ── Strategy pipeline models ──────────────────────────────────────────────────
+
+class ChampionStrategy(Base):
+    """AI-scraped or community-contributed champion strategy per role/patch."""
+    __tablename__ = "champion_strategies"
+
+    id                 = Column(Integer, primary_key=True, autoincrement=True)
+    champion_id        = Column(String, nullable=False, index=True)
+    role               = Column(String, nullable=False)  # "BOTTOM", "MID", "TOP", "JUNGLE", "UTILITY"
+    patch              = Column(String, nullable=False)
+    source             = Column(String, nullable=False)  # "ugg"|"mobafire"|"reddit"|"community"
+    playstyle_summary  = Column(String)
+    early_game_plan    = Column(String)
+    mid_game_plan      = Column(String)
+    late_game_plan     = Column(String)
+    win_condition      = Column(String)
+    ability_priority   = Column(String)                  # "R > Q > E > W"
+    powerspikes        = Column(JSON)                    # [{"timing": "...", "note": "..."}]
+    avoid_tips         = Column(String)
+    keystone_note      = Column(String)
+    confidence_score   = Column(Float, default=0.0)
+    community_verified = Column(Boolean, default=False)
+    scraped_at         = Column(DateTime, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("champion_id", "role", "patch", "source", name="uq_champion_strategy"),
+    )
+
+
+class MatchupStrategy(Base):
+    """Per-matchup strategy data for a champion vs a specific enemy."""
+    __tablename__ = "matchup_strategies"
+
+    id                = Column(Integer, primary_key=True, autoincrement=True)
+    champion_id       = Column(String, nullable=False, index=True)
+    enemy_champion_id = Column(String, nullable=False, index=True)
+    role              = Column(String, nullable=False)
+    patch             = Column(String, nullable=False)
+    source            = Column(String, nullable=False)
+    matchup_win_rate  = Column(Float)
+    difficulty        = Column(String)               # "easy"|"medium"|"hard"
+    games_analyzed    = Column(Integer)
+    early_game_tip    = Column(String)
+    trading_pattern   = Column(String)
+    powerspike_timing = Column(String)
+    key_counters      = Column(JSON)                 # ["dodge her E", ...]
+    item_spike_note   = Column(String)
+    community_verified = Column(Boolean, default=False)
+    scraped_at        = Column(DateTime, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("champion_id", "enemy_champion_id", "role", "patch", "source",
+                         name="uq_matchup_strategy"),
+    )
+
+
+class ScrapeCache(Base):
+    """Raw text cached from scraping — lets us re-run LLM extraction without re-scraping."""
+    __tablename__ = "scrape_cache"
+
+    id          = Column(Integer, primary_key=True, autoincrement=True)
+    champion_id = Column(String, nullable=False, index=True)
+    source      = Column(String, nullable=False)
+    url         = Column(String, nullable=False)
+    raw_text    = Column(Text, nullable=False)
+    patch       = Column(String, nullable=False)
+    scraped_at  = Column(DateTime, server_default=func.now())
+
+    __table_args__ = (
+        UniqueConstraint("champion_id", "source", "patch", name="uq_scrape_cache"),
+    )
+
+
+class PipelineRun(Base):
+    """Tracks one execution of build_strategies.py for progress/history display."""
+    __tablename__ = "pipeline_runs"
+
+    id                  = Column(Integer, primary_key=True, autoincrement=True)
+    patch               = Column(String, nullable=False)
+    selection_mode      = Column(String)             # "champion"|"role"|"tier"|"all"
+    selection_value     = Column(String)             # "Jinx" | "TOP" | "S" | "*"
+    started_at          = Column(DateTime, server_default=func.now())
+    completed_at        = Column(DateTime)
+    champions_processed = Column(Integer, default=0)
+    total_champions     = Column(Integer, default=0)
+    current_champion    = Column(String)             # live progress indicator
+    errors              = Column(JSON)               # [{"champion": ..., "error": ...}]
+    status              = Column(String, default="running")  # "running"|"complete"|"failed"
+
+
+class CustomScrapeSource(Base):
+    """User-added scrape sources with a URL template containing {champion}."""
+    __tablename__ = "custom_scrape_sources"
+
+    id           = Column(Integer, primary_key=True, autoincrement=True)
+    name         = Column(String, nullable=False)
+    url_template = Column(String, nullable=False)    # "https://example.com/{champion}/build"
+    source_type  = Column(String, default="prose")   # "prose"|"structured_json"
+    enabled      = Column(Boolean, default=True)
+    added_at     = Column(DateTime, server_default=func.now())

@@ -6,8 +6,9 @@ import NextItem   from './components/NextItem';
 import BuildPath  from './components/BuildPath';
 import Alerts     from './components/Alerts';
 import Enemies    from './components/Enemies';
-import BuildLookup from './components/BuildLookup';
-import Dashboard   from './components/Dashboard';
+import BuildLookup      from './components/BuildLookup';
+import Dashboard        from './components/Dashboard';
+import StrategyStudio   from './components/StrategyStudio';
 
 const API = 'http://localhost:8000';
 
@@ -114,6 +115,7 @@ export default function App() {
               </div>
               <BuildLookup />
               <Dashboard onUnskip={unskipItem} permanentSkips={permanentSkips} />
+              <StrategyStudio />
             </>
           )}
         </div>

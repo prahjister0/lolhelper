@@ -1,0 +1,113 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "LoL Advisor Champion Strategy",
+  "description": "Community-contributed strategy file for a champion/role pair.",
+  "type": "object",
+  "required": ["champion", "role"],
+  "properties": {
+    "champion": {
+      "type": "string",
+      "description": "Champion Data Dragon ID — must match exactly (e.g. 'Jinx', 'AurelionSol', 'LeeSin')"
+    },
+    "role": {
+      "type": "string",
+      "enum": ["TOP", "JUNGLE", "MIDDLE", "BOTTOM", "UTILITY"],
+      "description": "Lane/role this strategy is for"
+    },
+    "patch": {
+      "type": "string",
+      "description": "Patch version this was written for, e.g. '16.9'. Use 'any' if timeless.",
+      "default": "any"
+    },
+    "contributor": {
+      "type": "string",
+      "description": "Your GitHub username or name (optional but appreciated)"
+    },
+    "playstyle_summary": {
+      "type": ["string", "null"],
+      "description": "One sentence overview of how this champion plays. Max 20 words."
+    },
+    "early_game_plan": {
+      "type": ["string", "null"],
+      "description": "What to focus on in the first 15 minutes. Max 20 words."
+    },
+    "mid_game_plan": {
+      "type": ["string", "null"],
+      "description": "Priorities between 15-30 minutes. Max 20 words."
+    },
+    "late_game_plan": {
+      "type": ["string", "null"],
+      "description": "Win condition after 30 minutes. Max 20 words."
+    },
+    "win_condition": {
+      "type": ["string", "null"],
+      "description": "The single most important thing to do to win. Max 15 words."
+    },
+    "ability_priority": {
+      "type": ["string", "null"],
+      "description": "Max order, e.g. 'R > Q > E > W'"
+    },
+    "avoid_tips": {
+      "type": ["string", "null"],
+      "description": "The biggest mistake players make on this champion. Max 20 words."
+    },
+    "keystone_note": {
+      "type": ["string", "null"],
+      "description": "Which keystone to use and why. Max 20 words."
+    },
+    "powerspikes": {
+      "type": "array",
+      "description": "List of power spike moments",
+      "items": {
+        "type": "object",
+        "required": ["timing", "note"],
+        "properties": {
+          "timing": {
+            "type": "string",
+            "description": "When the spike happens, e.g. 'level 6', 'first item', 'Kraken Slayer'"
+          },
+          "note": {
+            "type": "string",
+            "description": "Why this timing matters and what to do about it"
+          }
+        }
+      },
+      "default": []
+    },
+    "matchups": {
+      "type": "object",
+      "description": "Per-enemy matchup tips. Keys are Data Dragon champion IDs.",
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "difficulty": {
+            "type": "string",
+            "enum": ["easy", "medium", "hard"]
+          },
+          "early_game_tip": {
+            "type": ["string", "null"],
+            "description": "How to play laning phase against this enemy. Max 20 words."
+          },
+          "trading_pattern": {
+            "type": ["string", "null"],
+            "description": "When and how to trade. Max 20 words."
+          },
+          "powerspike_timing": {
+            "type": ["string", "null"],
+            "description": "When you outscale or fall behind. Max 20 words."
+          },
+          "key_counters": {
+            "type": "array",
+            "items": {"type": "string"},
+            "description": "Short actionable tips like 'dodge her E' or 'stand behind minions'"
+          },
+          "item_spike_note": {
+            "type": ["string", "null"],
+            "description": "Which item helps most in this matchup and why. Max 20 words."
+          }
+        }
+      },
+      "default": {}
+    }
+  }
+}

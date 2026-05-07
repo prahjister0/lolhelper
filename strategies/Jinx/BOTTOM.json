@@ -1,0 +1,69 @@
+{
+  "champion": "Jinx",
+  "role": "BOTTOM",
+  "patch": "any",
+  "contributor": "example_contributor",
+
+  "playstyle_summary": "Hypercarry who gets stronger with kills. Play safe early and dominate late.",
+  "early_game_plan": "Farm safely under tower if losing lane. Poke with Q at max range when winning.",
+  "mid_game_plan": "Group for Dragon fights — your AoE rockets shred grouped enemies hard.",
+  "late_game_plan": "Stay behind your frontline. One reset chain wins teamfights.",
+  "win_condition": "Reach 3 items and force 5v5 teamfights in open areas.",
+  "ability_priority": "R > Q > E > W",
+  "avoid_tips": "Never chase kills into fog of war — your passive makes enemies bait you.",
+  "keystone_note": "Lethal Tempo for extended teamfights. Kraken Slayer for tank-heavy lobbies.",
+
+  "powerspikes": [
+    {
+      "timing": "level 6",
+      "note": "Super Mega Death Rocket gives long-range kill threat — use it to finish low enemies"
+    },
+    {
+      "timing": "Kraken Slayer",
+      "note": "First major damage spike — look for teamfights or skirmishes now"
+    },
+    {
+      "timing": "3 items",
+      "note": "Full Jinx power — force objectives and teamfights every 30 seconds"
+    }
+  ],
+
+  "matchups": {
+    "Caitlyn": {
+      "difficulty": "hard",
+      "early_game_tip": "Stay behind minions to block Headshot. Do not fight her pre-6.",
+      "trading_pattern": "Only trade when she wastes her E (Yordle Snap Trap) on a minion.",
+      "powerspike_timing": "You outscale her at 3 items when fights last long enough for Lethal Tempo.",
+      "key_counters": [
+        "Stand behind minions to block Headshot passive",
+        "Fight only when her E is on cooldown",
+        "Ask your support to path for lane swaps if she has Headshot stacked"
+      ],
+      "item_spike_note": "Immortal Shieldbow lets you survive her burst combo and continue fighting."
+    },
+    "Draven": {
+      "difficulty": "hard",
+      "early_game_tip": "Respect his level 1 and 2 all-in — he wins straight trades at all levels early.",
+      "trading_pattern": "Never fight him straight up early. Wait for jungler or force him to drop axes.",
+      "powerspike_timing": "You outscale at 3 items. Survive laning phase and you win late.",
+      "key_counters": [
+        "Force him to drop axes by moving unpredictably",
+        "Play around his E cooldown (his only escape)",
+        "Buy Immortal Shieldbow first to survive his burst"
+      ],
+      "item_spike_note": "Immortal Shieldbow first item is essential — it negates his early kill pressure."
+    },
+    "Ezreal": {
+      "difficulty": "medium",
+      "early_game_tip": "Push hard and force him off the wave — he has no wave clear early.",
+      "trading_pattern": "Stand in minion wave when he Qs, then trade back with W slow and Q.",
+      "powerspike_timing": "You are stronger in all teamfights. He scales for poke, you scale for damage.",
+      "key_counters": [
+        "Push lane hard to deny his farm",
+        "Avoid standing in obvious Q paths",
+        "Your teamfight AoE beats his single-target poke in 5v5"
+      ],
+      "item_spike_note": null
+    }
+  }
+}

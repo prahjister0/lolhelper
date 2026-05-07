@@ -26,8 +26,10 @@ mimetypes.add_type("application/javascript", ".js")
 mimetypes.add_type("application/javascript", ".mjs")
 mimetypes.add_type("text/css", ".css")
 
+import subprocess
+import sys
 import uvicorn
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect, Query, Body
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, FileResponse
 
@@ -37,7 +39,10 @@ from backend.websocket_manager import manager
 from backend.db.database import init_db, SessionLocal, DB_PATH
 from backend.advisor import BuildAdvisor
 from backend.recorder import create_session, save_snapshot, close_session, _detect_outcome_from_structures
-from backend.db.models import GameSession, GameSnapshot, SkippedItem, ChampionBuildOrder
+from backend.db.models import (
+    GameSession, GameSnapshot, SkippedItem, ChampionBuildOrder,
+    ChampionStrategy, MatchupStrategy, PipelineRun, CustomScrapeSource,
+)
 from backend.startup import ensure_seeded
 from backend.tts import generate_audio, list_english_voices, DEFAULT_VOICE
 
@@ -1424,6 +1429,340 @@ async def tts(
 async def tts_voices():
     """List available en-US neural voices."""
     return await list_english_voices()
+
+
+# ── Strategy pipeline endpoints ───────────────────────────────────────────────
+
+_pipeline_process: Optional[subprocess.Popen] = None
+
+
+@app.get("/pipeline/status")
+async def pipeline_status():
+    """Return the most recent pipeline run row for live progress display."""
+    db = SessionLocal()
+    try:
+        run = db.query(PipelineRun).order_by(PipelineRun.id.desc()).first()
+        if not run:
+            return {"status": "idle", "run": None}
+        return {
+            "status": run.status,
+            "run": {
+                "id": run.id,
+                "patch": run.patch,
+                "selection_mode": run.selection_mode,
+                "selection_value": run.selection_value,
+                "champions_processed": run.champions_processed,
+                "total_champions": run.total_champions,
+                "current_champion": run.current_champion,
+                "started_at": run.started_at.isoformat() if run.started_at else None,
+                "completed_at": run.completed_at.isoformat() if run.completed_at else None,
+                "errors": run.errors or [],
+                "progress_pct": (
+                    round(100 * run.champions_processed / run.total_champions)
+                    if run.total_champions else 0
+                ),
+            },
+        }
+    finally:
+        db.close()
+
+
+@app.post("/pipeline/start")
+async def pipeline_start(
+    mode: str = Body(...),           # "champion" | "role" | "tier" | "all" | "resume"
+    value: str = Body(default=""),   # "Jinx" | "TOP,MID" | "S,A" | "" | ""
+    patch: str = Body(default=""),
+    dry_run: bool = Body(default=False),
+):
+    """
+    Launch build_strategies.py as a background subprocess.
+    Returns immediately — poll /pipeline/status for progress.
+    """
+    global _pipeline_process
+
+    if _pipeline_process and _pipeline_process.poll() is None:
+        return {"started": False, "reason": "Pipeline is already running"}
+
+    cmd = [sys.executable, "build_strategies.py"]
+
+    if mode == "champion" and value:
+        cmd += ["--champion", value]
+    elif mode == "role" and value:
+        cmd += ["--role"] + value.split(",")
+    elif mode == "tier" and value:
+        cmd += ["--tier"] + value.split(",")
+    elif mode == "all":
+        cmd += ["--all"]
+    elif mode == "resume":
+        cmd += ["--resume"]
+    elif mode == "community":
+        cmd += ["--sync-community"]
+
+    if patch:
+        cmd += ["--patch", patch]
+    if dry_run:
+        cmd += ["--dry-run"]
+
+    _pipeline_process = subprocess.Popen(
+        cmd,
+        cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+    )
+    return {"started": True, "pid": _pipeline_process.pid, "cmd": " ".join(cmd)}
+
+
+@app.post("/pipeline/stop")
+async def pipeline_stop():
+    """Terminate a running pipeline process."""
+    global _pipeline_process
+    if _pipeline_process and _pipeline_process.poll() is None:
+        _pipeline_process.terminate()
+        return {"stopped": True}
+    return {"stopped": False, "reason": "No pipeline running"}
+
+
+@app.get("/pipeline/runs")
+async def pipeline_runs():
+    """Return last 10 pipeline run records."""
+    db = SessionLocal()
+    try:
+        runs = db.query(PipelineRun).order_by(PipelineRun.id.desc()).limit(10).all()
+        return [
+            {
+                "id": r.id,
+                "patch": r.patch,
+                "selection_mode": r.selection_mode,
+                "selection_value": r.selection_value,
+                "status": r.status,
+                "champions_processed": r.champions_processed,
+                "total_champions": r.total_champions,
+                "started_at": r.started_at.isoformat() if r.started_at else None,
+                "completed_at": r.completed_at.isoformat() if r.completed_at else None,
+                "error_count": len(r.errors or []),
+            }
+            for r in runs
+        ]
+    finally:
+        db.close()
+
+
+@app.get("/pipeline/strategies")
+async def list_strategies(
+    champion: Optional[str] = Query(None),
+    role: Optional[str] = Query(None),
+    source: Optional[str] = Query(None),
+    verified_only: bool = Query(False),
+):
+    """List champion strategy rows with optional filters."""
+    db = SessionLocal()
+    try:
+        q = db.query(ChampionStrategy)
+        if champion:
+            q = q.filter(ChampionStrategy.champion_id == champion)
+        if role:
+            q = q.filter(ChampionStrategy.role == role)
+        if source:
+            q = q.filter(ChampionStrategy.source == source)
+        if verified_only:
+            q = q.filter(ChampionStrategy.community_verified == True)
+        rows = q.order_by(
+            ChampionStrategy.community_verified.desc(),
+            ChampionStrategy.confidence_score.desc(),
+        ).all()
+        return [_strategy_to_dict(r) for r in rows]
+    finally:
+        db.close()
+
+
+@app.get("/pipeline/strategies/coverage")
+async def strategies_coverage():
+    """
+    Return coverage map: for each champion, which roles have strategy data.
+    Used by the Strategy Studio coverage grid.
+    """
+    db = SessionLocal()
+    try:
+        from backend.db.models import Champion
+        all_champs = db.query(Champion).order_by(Champion.champion_id).all()
+        rows = db.query(
+            ChampionStrategy.champion_id,
+            ChampionStrategy.role,
+            ChampionStrategy.community_verified,
+            ChampionStrategy.confidence_score,
+        ).all()
+
+        # Build lookup: {champion_id: {role: {"verified": bool, "confidence": float}}}
+        coverage: dict = {}
+        for row in rows:
+            if row.champion_id not in coverage:
+                coverage[row.champion_id] = {}
+            existing = coverage[row.champion_id].get(row.role, {})
+            if row.community_verified or row.confidence_score > existing.get("confidence", 0):
+                coverage[row.champion_id][row.role] = {
+                    "verified": row.community_verified,
+                    "confidence": row.confidence_score,
+                }
+
+        return {
+            "champions": [
+                {
+                    "id": c.champion_id,
+                    "name": c.name,
+                    "image_url": c.image_url,
+                    "roles": coverage.get(c.champion_id, {}),
+                }
+                for c in all_champs
+            ]
+        }
+    finally:
+        db.close()
+
+
+@app.get("/pipeline/strategies/{champion}/{role}")
+async def get_strategy(champion: str, role: str):
+    """Get the best strategy for a champion/role (for the editor panel)."""
+    db = SessionLocal()
+    try:
+        row = (
+            db.query(ChampionStrategy)
+            .filter_by(champion_id=champion, role=role)
+            .order_by(
+                ChampionStrategy.community_verified.desc(),
+                ChampionStrategy.confidence_score.desc(),
+            )
+            .first()
+        )
+        if not row:
+            return {"found": False}
+        return {"found": True, "strategy": _strategy_to_dict(row)}
+    finally:
+        db.close()
+
+
+@app.put("/pipeline/strategies/{strategy_id}")
+async def update_strategy(strategy_id: int, data: dict = Body(...)):
+    """Update editable fields on a strategy row."""
+    db = SessionLocal()
+    try:
+        row = db.query(ChampionStrategy).filter_by(id=strategy_id).first()
+        if not row:
+            return {"updated": False, "reason": "Not found"}
+        editable = [
+            "playstyle_summary", "early_game_plan", "mid_game_plan", "late_game_plan",
+            "win_condition", "ability_priority", "avoid_tips", "keystone_note",
+            "powerspikes", "community_verified",
+        ]
+        for field in editable:
+            if field in data:
+                setattr(row, field, data[field])
+        db.commit()
+        return {"updated": True, "strategy": _strategy_to_dict(row)}
+    finally:
+        db.close()
+
+
+@app.post("/pipeline/sync-community")
+async def sync_community():
+    """Re-read strategies/ JSON files and upsert into DB."""
+    db = SessionLocal()
+    try:
+        from backend.pipeline.community_sync import sync_community_strategies
+        result = sync_community_strategies(db)
+        return result
+    finally:
+        db.close()
+
+
+@app.get("/pipeline/sources")
+async def list_sources():
+    """List custom scrape sources."""
+    db = SessionLocal()
+    try:
+        rows = db.query(CustomScrapeSource).order_by(CustomScrapeSource.id).all()
+        return [
+            {
+                "id": r.id,
+                "name": r.name,
+                "url_template": r.url_template,
+                "source_type": r.source_type,
+                "enabled": r.enabled,
+                "added_at": r.added_at.isoformat() if r.added_at else None,
+            }
+            for r in rows
+        ]
+    finally:
+        db.close()
+
+
+@app.post("/pipeline/sources")
+async def add_source(data: dict = Body(...)):
+    """Add a custom scrape source with a {champion} URL template."""
+    db = SessionLocal()
+    try:
+        source = CustomScrapeSource(
+            name=data["name"],
+            url_template=data["url_template"],
+            source_type=data.get("source_type", "prose"),
+            enabled=data.get("enabled", True),
+        )
+        db.add(source)
+        db.commit()
+        db.refresh(source)
+        return {"id": source.id, "name": source.name}
+    finally:
+        db.close()
+
+
+@app.put("/pipeline/sources/{source_id}")
+async def update_source(source_id: int, data: dict = Body(...)):
+    """Toggle enabled or update a custom source."""
+    db = SessionLocal()
+    try:
+        row = db.query(CustomScrapeSource).filter_by(id=source_id).first()
+        if not row:
+            return {"updated": False}
+        for field in ["name", "url_template", "source_type", "enabled"]:
+            if field in data:
+                setattr(row, field, data[field])
+        db.commit()
+        return {"updated": True}
+    finally:
+        db.close()
+
+
+@app.delete("/pipeline/sources/{source_id}")
+async def delete_source(source_id: int):
+    """Remove a custom scrape source."""
+    db = SessionLocal()
+    try:
+        row = db.query(CustomScrapeSource).filter_by(id=source_id).first()
+        if row:
+            db.delete(row)
+            db.commit()
+        return {"deleted": bool(row)}
+    finally:
+        db.close()
+
+
+def _strategy_to_dict(row: ChampionStrategy) -> dict:
+    return {
+        "id": row.id,
+        "champion_id": row.champion_id,
+        "role": row.role,
+        "patch": row.patch,
+        "source": row.source,
+        "playstyle_summary": row.playstyle_summary,
+        "early_game_plan": row.early_game_plan,
+        "mid_game_plan": row.mid_game_plan,
+        "late_game_plan": row.late_game_plan,
+        "win_condition": row.win_condition,
+        "ability_priority": row.ability_priority,
+        "powerspikes": row.powerspikes or [],
+        "avoid_tips": row.avoid_tips,
+        "keystone_note": row.keystone_note,
+        "confidence_score": row.confidence_score,
+        "community_verified": row.community_verified,
+        "scraped_at": row.scraped_at.isoformat() if row.scraped_at else None,
+    }
 
 
 # ── WebSocket endpoint ────────────────────────────────────────────────────────

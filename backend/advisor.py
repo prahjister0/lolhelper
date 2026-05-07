@@ -15,7 +15,7 @@ from typing import List, Optional, Dict, Any
 from sqlalchemy.orm import Session
 
 from backend.game_state import GameState
-from backend.db.models import Champion, Item, Build, ChampionBuildOrder
+from backend.db.models import Champion, Item, Build, ChampionBuildOrder, ChampionStrategy, MatchupStrategy, Patch
 from backend.counter_items import (
     get_counter_hints, count_deaths_by_enemy, get_champion_props,
 )
@@ -282,6 +282,13 @@ class BuildAdvisor:
 
         # Ability tip
         ability_tip = self._ability_tip(state)
+
+        # Strategy context from pre-built pipeline data (zero GPU at runtime)
+        enemy_names = [p.champion_name for p in state.enemy_players]
+        strategy_alerts = self._get_strategy_alerts(
+            champion_name, role, state.game_data.game_phase, enemy_names
+        )
+        alerts = alerts + strategy_alerts
 
         # Full build path with names — show completed starters as owned, skip permanently skipped items
         full_build_path = []
@@ -564,6 +571,99 @@ class BuildAdvisor:
             counter_alert_count += 1
 
         return item_advices, alerts
+
+    # ── Pre-built strategy context (zero GPU at runtime) ─────────────────────
+
+    def _get_strategy_alerts(
+        self,
+        champion: str,
+        role: Optional[str],
+        game_phase: str,
+        enemies: List[str],
+    ) -> List[Dict[str, Any]]:
+        """
+        Query pre-built strategy data from the DB and return alert dicts.
+        Returns [] gracefully if no data exists — existing logic is unchanged.
+        All SQL lookups, no LLM, no GPU.
+        """
+        alerts: List[Dict[str, Any]] = []
+        try:
+            patch = self._get_current_patch()
+            strategy = self._best_champion_strategy(champion, role, patch)
+
+            if strategy:
+                # Phase-based plan tip (changes as the game progresses)
+                plan = None
+                if game_phase == "early":
+                    plan = strategy.early_game_plan
+                elif game_phase == "mid":
+                    plan = strategy.mid_game_plan
+                else:
+                    plan = strategy.late_game_plan or strategy.win_condition
+
+                if plan:
+                    alerts.append({"severity": "info", "message": f"Plan: {plan}"})
+
+            # Matchup tips for up to 2 enemies (prefer hardest matchups)
+            matchup_alerts = self._matchup_alerts(champion, role, patch, enemies)
+            alerts.extend(matchup_alerts)
+
+        except Exception:
+            pass  # never crash gameplay over strategy enrichment
+
+        return alerts
+
+    def _get_current_patch(self) -> str:
+        try:
+            patch = self.db.query(Patch).filter_by(is_current=True).first()
+            if not patch:
+                patch = self.db.query(Patch).order_by(Patch.id.desc()).first()
+            return patch.version if patch else "any"
+        except Exception:
+            return "any"
+
+    def _best_champion_strategy(
+        self, champion: str, role: Optional[str], patch: str
+    ) -> Optional[ChampionStrategy]:
+        q = self.db.query(ChampionStrategy).filter(
+            ChampionStrategy.champion_id == champion
+        )
+        if role:
+            q = q.filter(ChampionStrategy.role == role)
+        # community_verified rows take priority; then highest confidence
+        return q.order_by(
+            ChampionStrategy.community_verified.desc(),
+            ChampionStrategy.confidence_score.desc(),
+        ).first()
+
+    def _matchup_alerts(
+        self, champion: str, role: Optional[str], patch: str, enemies: List[str]
+    ) -> List[Dict[str, Any]]:
+        alerts = []
+        for enemy in enemies[:2]:
+            q = self.db.query(MatchupStrategy).filter(
+                MatchupStrategy.champion_id == champion,
+                MatchupStrategy.enemy_champion_id == enemy,
+            )
+            if role:
+                q = q.filter(MatchupStrategy.role == role)
+            matchup = q.order_by(
+                MatchupStrategy.community_verified.desc(),
+            ).first()
+
+            if not matchup:
+                continue
+
+            tip = matchup.early_game_tip or matchup.trading_pattern
+            if tip:
+                severity = "warning" if matchup.difficulty == "hard" else "info"
+                alerts.append({"severity": severity, "message": f"vs {enemy}: {tip}"})
+                break  # max 1 matchup tip per advice tick (cooldown handles dedup)
+
+            if matchup.item_spike_note:
+                alerts.append({"severity": "info", "message": matchup.item_spike_note})
+
+        return alerts[:1]  # surface at most 1 matchup alert per cycle
 
     # ── Ability tips ──────────────────────────────────────────────────────────
 
